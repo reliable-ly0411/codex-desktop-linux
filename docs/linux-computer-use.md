@@ -21,7 +21,7 @@ It supports:
   Codex GNOME Shell extension, XDG Desktop Portal, native X11 or
   `gnome-screenshot`, and through `grim` in Hyprland background mode
 - window listing and focusing on GNOME, KWin/Plasma 5 and 6, Hyprland, Niri,
-  COSMIC, i3 and Sway, labwc with Selkies IPC, other wlroots compositors through
+  Umbriel, COSMIC, i3 and Sway, labwc with Selkies IPC, other wlroots compositors through
   wlr-foreign-toplevel-management, and generic X11/EWMH window managers; GNOME
   extension and X11 windows can also be moved and resized (on X11, the size is
   the client area and decorations add to it)
@@ -45,7 +45,7 @@ keyboard input without a focus event. It follows the same single-dispatch path
 with an explicit monitoring warning. A no-fixed-focus session can still dispatch
 without that PointerRoot warning.
 
-The embedded backend tracks Computer Use 0.7.49. WebKitGTK AT-SPI socket children are resolved through their well-known bus names, and bounded indexed action reads avoid stalled `GetActions` calls. Native action matching uses stable machine-readable `GetName` values, including for Qt controls. Failed desktop actions and intentional refusals map to MCP `isError: true`; a successful action remains successful when only its post-action observation fails.
+The embedded backend tracks Computer Use 0.7.65. On GNOME Wayland and KDE Plasma Wayland (KWin 6.3 and later), background `click`, `drag` and `scroll` go through a virtual pen and touchscreen, so the user's mouse pointer does not move; a tap still focuses the window, and apps without tablet support never see the pen. Background `click` and `scroll` take `relative: true` with a window target: the point is measured from the window screenshot and checked like any background point. Background `scroll` also works on a rotated or flipped monitor. The KWin tablet check also reads the environment of KWin's wrapper, its Xwayland child or its systemd unit when KWin's own is unreadable, as on distributions that give `kwin_wayland` file capabilities. The in-app adapter sends `click` and `scroll` this way by default; see the [feature README](../linux-features/computer-use-linux/README.md). `type_text` and `press_key` with `delivery: "background"` reach an AT-SPI element, a DevTools browser tab (`CODEX_COMPUTER_USE_DEVTOOLS`, standalone alias `COMPUTER_USE_LINUX_DEVTOOLS`, a loopback port or a `DevToolsActivePort` path) or a terminal by tty without moving the user's keyboard focus. On X11 and sway 1.10 and later the agent gets its own seat for whole-window keys, and `click` and `scroll` with `delivery: "background"` use its pointer; Hyprland uses `sendkeystate`. GNOME, KDE Plasma, COSMIC, niri, labwc and river run one seat and have no agent-seat route. The first background call per session that no route can serve sends nothing and explains why; a retry uses normal focused input. On a Wayland compositor that implements wlr-screencopy (Sway, Hyprland, niri, river, labwc), screenshots come from `grim` ahead of the DBus routes when it is installed. `type_text` takes an opt-in `paste_fallback` on GNOME Wayland that uses the portal clipboard when no AT-SPI edit is possible. On Umbriel, screenshots capture every output through `dms screenshot all` when DMS is installed, and the uinput pointer covers the whole output layout when a capture is one output of several. A `screenshot` with `monitor` (a 0-based index in reading order) captures one monitor at its own resolution and reports its origin as `monitor_x`/`monitor_y`. WebKitGTK AT-SPI socket children are resolved through their well-known bus names, and bounded indexed action reads avoid stalled `GetActions` calls. Native action matching uses stable machine-readable `GetName` values, including for Qt controls. Failed desktop actions and intentional refusals map to MCP `isError: true`; a successful action remains successful when only its post-action observation fails.
 
 Explicit `x/y` clicks use screenshot capture pixels by default. On KWin Wayland, `coordinate_space: "atspi"` accepts a global AT-SPI screen point together with `element_index` or a semantic selector. Unsupported backends and ambiguous window ownership return an error before pointer input. An already-running desktop portal does not need an activation service file.
 
@@ -74,6 +74,30 @@ the image block for pixels. Mutating tools (`click`, `type_text`, `press_key`,
 `move_window`, and `resize_window`) also accept optional `screenshot_after`
 (`true`, `"screen"`, or `"window"`) and `include_tree=true` to return
 post-action observation in the same result.
+
+Since the v0.7.52 sync, `screenshot`, `get_app_state` and every
+`screenshot_after` capture also take `screenshot_file_path`, an absolute path
+where the image is saved instead of returned as image content. The result
+keeps the screenshot metadata and adds `file_path`: in the caption for
+`screenshot`, and as `screenshot.file_path` for the other tools. The parent directory must
+exist, and the extension must match `format` (`.png`, or `.jpg`/`.jpeg`).
+File output only creates a new file: an existing entry is refused, and the
+image moves into place from a temp file in the same directory. A bad path is
+refused before any capture or input. A failed write is the `screenshot`
+error, `screenshot_error` on `get_app_state`, and `screenshot_error` with `ok`
+kept on a mutating tool; the image is never returned inline instead. Over
+HTTP (`mcp --listen`) the parameter is refused. The in-app adapter does not
+pass it.
+
+Since the v0.7.52 sync, GNOME `type_text` no longer refuses text only because
+one keyboard layout group lacks a key for a character, such as Latin text with
+`us` and `il` groups. The portal route still refuses it. The text then goes
+into the focused editable field of the verified target window through AT-SPI
+EditableText, and that window must be active. The call reports `ok: true` only
+when the field reads back the inserted text and the rest of its text
+unchanged; the message then starts with "Typed through AT-SPI EditableText".
+Password fields, focus outside an editable field, and text with a newline, tab
+or other control character keep the refusal.
 
 `doctor` reports an XDG portal interface only when the portal exports its
 methods: Screenshot needs `Screenshot`, ScreenCast needs `CreateSession`,
@@ -369,6 +393,16 @@ are absent or keep null coordinates rather than guessing. Listing and exact
 focus remain available in those cases; use fresh full-screen screenshot
 coordinates for input.
 
+Umbriel window listing and exact focus use the `umbriel` CLI (`umbriel
+windows --json`, `umbriel msg window-focus`), which needs `UMBRIEL_SOCKET`. The
+backend reads it from the session's environment for GUI starts, or finds
+`umbriel-$WAYLAND_DISPLAY.sock` in `XDG_RUNTIME_DIR`. Windows carry pids and
+workspaces; a minimized window or one on a workspace that is not shown is
+`hidden`. With one enabled output, bounds are scaled to capture pixels with
+`umbriel outputs --json`. With several, bounds are left out: the Umbriel portal
+captures one output, so where a window sits in the capture is unknown. Listing
+and exact focus still work.
+
 The former `x11-ewmh-computer-use` alternative has been retired. The retained
 `computer-use-linux` backend owns generic X11/EWMH support on both official
 architectures, so the x86-only duplicate no longer belongs in package builds.
@@ -433,6 +467,38 @@ the requested command. Ambient credentials and agent sockets are removed from
 the environment; additional variables must be supplied explicitly. Execution
 defaults to 30 seconds (maximum 120), and returned output is bounded. An audit
 digest is written to backend stderr without logging command text.
+
+Since the v0.7.61 sync, the direct MCP server has `run_batch`, which runs 1 to
+100 desktop tool calls in order in one call (never `run_shell`, `js` or
+itself). `js` and `js_reset`, a persistent Node.js REPL with a `desktop` API,
+appear only on stdio with `CODEX_COMPUTER_USE_ENABLE_REPL=1`, or
+`CODEX_COMPUTER_USE_REPL_ONLY=1` for only those two tools; the standalone
+`COMPUTER_USE_LINUX_*` names are used only when the Codex variable is unset, and
+`CODEX_COMPUTER_USE_NODE_BIN` picks the Node.js binary. Enabling it lets the
+model run code as the user, like `run_shell`; the worker's empty environment
+and Node permission flag are defence in depth, not a sandbox. It is never
+registered over HTTP, and the in-app adapter does not use it.
+`get_app_state`, `get_tree_page` and post-action `include_tree` take
+`tree_detail` (`minimal`, `compact` or `full`), `max_tree_bytes` caps the
+inline tree, `get_tree_page` searches the cached snapshot by `query`, `role` and
+`within`, and `accessibility_tree_partial: true` marks a result that holds only
+the leading nodes.
+
+Since the v0.7.51 sync, `codex-computer-use-linux mcp --listen ADDR:PORT`
+serves the direct MCP server over streamable HTTP at `/mcp`. The app and its
+host bridge do not use it; they start the backend over stdio. The listener
+needs a bearer token from the file named by
+`CODEX_COMPUTER_USE_MCP_TOKEN_FILE` or from `CODEX_COMPUTER_USE_MCP_TOKEN`.
+The standalone `COMPUTER_USE_LINUX_MCP_TOKEN_FILE` and
+`COMPUTER_USE_LINUX_MCP_TOKEN` names are aliases, used when the Codex name is
+unset. Set one source only. The server removes all four variables after it
+reads the token, so its children do not inherit it. It is plain HTTP: bind
+loopback or a private address, and name every hostname clients use with
+`--allowed-host NAME` for a non-loopback bind. A request with an `Origin`
+header is refused. The listener refuses to start while `run_shell` is
+enabled, since every HTTP client would get it. Over HTTP, an element call by
+`element_index` or selector, and `get_tree_page`, must pass `snapshot_id`,
+because several clients can replace the cached tree. Without `--listen` the server opens no socket.
 
 ## Enable The In-App UI
 

@@ -5,8 +5,162 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Synchronize the embedded Computer Use backend to standalone v0.7.65. The
+  crate is 0.7.65. Screenshots come from `grim` ahead of the DBus routes on a
+  Wayland session whose compositor implements wlr-screencopy (Sway, Hyprland,
+  niri, river, labwc) when grim is installed;
+  `CODEX_COMPUTER_USE_SCREENSHOT_BACKEND=grim` (standalone alias
+  `COMPUTER_USE_LINUX_SCREENSHOT_BACKEND`) forces it and `doctor` reports it
+  as a screenshot route. `press_key` chords reach wtype when the portal
+  answers `CreateSession` with response code 2 before any consent dialog and
+  ydotool is absent; a cancelled portal dialog stays final. The server tries
+  the activity indicator again on a later action when its binary was missing.
+- Synchronize the embedded Computer Use backend to standalone v0.7.64 (including
+  the v0.7.63 test fixture fix). The crate is 0.7.64. `type_text` takes an
+  opt-in `paste_fallback` on GNOME Wayland: it tries verified AT-SPI insertion
+  first, then uses the Remote Desktop portal clipboard when no AT-SPI edit is
+  possible, restoring every offered clipboard MIME type and leaving a newer
+  owner unchanged. The DevTools background-input fixture also launches Chromium
+  with `--password-store=basic` to avoid a GNOME keyring unlock prompt.
+
 ### Added
 
+- Synchronize the embedded Computer Use backend to standalone v0.7.62. The
+  crate is 0.7.62. Background `scroll` works on a rotated or flipped monitor:
+  the touch pan's device values undo the turn the compositor gives the
+  virtual touchscreen (mutter by the whole output transform, KWin by the
+  rotation without the flip). On KDE an output rotation `kscreen-doctor -j`
+  cannot give is no route (the notice, then focused input) instead of an
+  error on every call.
+- Synchronize the embedded Computer Use backend to standalone v0.7.61 (and
+  the v0.7.60 fix). The crate is 0.7.61, the standalone version; the server
+  version now comes from the crate, so `server.rs` has no literal to bump.
+  `get_app_state`, `get_tree_page` and post-action `include_tree` take
+  `tree_detail` (`minimal`, `compact` or `full`) and `max_tree_bytes`,
+  `get_tree_page` searches the cached snapshot (`query`, `role`, `within`),
+  and `accessibility_tree_partial: true` marks a result that holds only the
+  leading nodes. Background `click` and `scroll` take `relative: true` with a
+  window target. `run_batch` runs up to 100 desktop calls in one. `js` and
+  `js_reset`, a persistent Node.js REPL, are opt-in on stdio with
+  `CODEX_COMPUTER_USE_ENABLE_REPL=1` or `CODEX_COMPUTER_USE_REPL_ONLY=1`
+  (`CODEX_COMPUTER_USE_NODE_BIN` picks Node; standalone `COMPUTER_USE_LINUX_*`
+  names apply only when the Codex name is unset) and never over HTTP. On KDE
+  Plasma the KWin tablet check reads KWin's wrapper, Xwayland child or systemd
+  unit when KWin's own environment is unreadable.
+- The in-app Computer Use adapter sends `click` and `scroll` with
+  `delivery: "background"`, so on GNOME and KDE Plasma Wayland (virtual pen
+  and touchscreen) and on X11 and sway (agent seat) they no longer move the
+  user's pointer. Where no background route exists, the backend's one-time
+  notice reaches the agent as an error and nothing is sent or replayed;
+  repeating the call uses normal focused input. A background refusal says to
+  pass `background: false`, which sends that call through focused input. The
+  host validator accepts `delivery: "background"` only.
+- Synchronize the embedded Computer Use backend to standalone v0.7.59. The
+  crate and the `server.rs` literal are 0.7.59, the standalone version. KDE
+  Plasma Wayland (KWin 6.3 and later) gets the virtual pen and touchscreen for
+  `click`, `drag` and `scroll` with `delivery: "background"`, as routes
+  `kwin-pen` and `kwin-touch`: KWin maps the devices through
+  `org.kde.KWin.InputDevice`, the point is checked against KWin's stacking
+  order on the current desktop and activity, Show Desktop and full-screen
+  effects refuse the call, and the server removes what KWin wrote for these
+  devices into `kcminputrc` once they are gone. On GNOME 48 and later a
+  background right click no longer arrives as a middle click (and the other
+  way round): the server sets the stylus button actions for its own pen. A
+  background scroll right after a background click or drag now pans: the pen
+  leaves proximity at the end of each action instead of hovering for 8 seconds.
+- Synchronize the embedded Computer Use backend to standalone v0.7.58. The
+  crate and the `server.rs` literal are 0.7.58, the standalone version. On
+  GNOME Wayland, `click`, `drag` and `scroll` with `delivery: "background"`
+  and a window target go through a virtual pen and touchscreen, so the user's
+  mouse pointer stays where it is: left, right and middle clicks are a pen tap
+  and the upper and lower barrel buttons, a drag is a pen stroke inside one
+  window, and a scroll is a one-finger touch pan. The point must be on the
+  target window with no window above it, checked through the Codex GNOME Shell
+  extension; a locked screen or an open overview refuses the call. A tap or a
+  touch still focuses the window, apps without tablet support never see the
+  pen, and the pen hovers for 8 seconds. `drag` takes `delivery` and a window
+  target. Results name the route `gnome-pen` or `gnome-touch`, `doctor`
+  reports `capabilities.background_pointer`, and a successful pen or touch
+  action moves the avatar cursor. The devices are named
+  `codex-computer-use-linux virtual pen` and `... virtual touch`.
+- Synchronize the embedded Computer Use backend to standalone v0.7.57. The
+  crate and the `server.rs` literal are 0.7.57, the standalone version.
+  `type_text` and `press_key` take `delivery: "background"`, which reaches the
+  target without moving the user's keyboard focus: an element from
+  `get_app_state` through AT-SPI EditableText or its action, a browser tab over
+  DevTools when `CODEX_COMPUTER_USE_DEVTOOLS` (or the standalone
+  `COMPUTER_USE_LINUX_DEVTOOLS`) names a loopback port or a
+  `DevToolsActivePort` file, and a terminal by tty through kitty remote control,
+  `wezterm cli`, tmux, GNU screen, TIOCSTI or the pty master. Where the desktop
+  ships a second seat (an XInput 2 master on X11, an `ext-transient-seat-v1`
+  seat on sway 1.10 and later, `sendkeystate` on Hyprland), a whole window
+  takes keys through the agent's own seat, and `click` and `scroll` take
+  `delivery: "background"` for the agent pointer on sway and on X11 without a
+  window manager; a successful agent-seat click or scroll moves the avatar
+  cursor. The X11 agent master is named `codex-computer-use-linux agent <id>`.
+  The first background call in a session that no route can serve sends nothing
+  and explains why; repeating it goes through normal focused input. `doctor`
+  reports `capabilities.background_input` and `capabilities.background_seat`.
+  `press_key` accepts `KP_Enter`.
+- Synchronize the embedded Computer Use backend to standalone v0.7.56. The
+  crate and the `server.rs` literal are 0.7.56, the standalone version. On
+  Umbriel, screenshots capture every output with `dms screenshot all` when the
+  DMS shell is installed and fall back to the portal;
+  `CODEX_COMPUTER_USE_SCREENSHOT_BACKEND=dms` (or the standalone
+  `COMPUTER_USE_LINUX_SCREENSHOT_BACKEND`) selects the route. With an
+  all-output capture the Umbriel backend reports window bounds on multi-output
+  layouts, and the server reads them again for each capture before cropping.
+  `doctor` reports `platform.dms_screenshot`. `screenshot` with `monitor` is
+  refused on a capture of one output of several. The uinput pointer no longer
+  lands off target on multi-output Umbriel: when a capture is one output of
+  several, the device covers the whole layout and coordinates are offset by the
+  captured output's position, and the device is replaced when the layout
+  changes.
+- Synchronize the embedded Computer Use backend to standalone v0.7.55.
+  `screenshot` takes `monitor`, a 0-based index in reading order (monitors
+  whose vertical ranges overlap form a row; rows go top to bottom and each row
+  left to right), and captures that one monitor at its own resolution instead
+  of shrinking a multi-monitor span to fit `max_width`. The caption adds
+  `monitor`, `monitor_count`, `monitor_x` and `monitor_y`, the monitor's origin
+  in full-desktop coordinates. It is refused with a window target and when the
+  capture's monitor layout cannot be read.
+- Synchronize the embedded Computer Use backend to standalone v0.7.54. It adds
+  an Umbriel window backend: `list_windows`, `focused_window` and exact
+  `activate_window` through the `umbriel` CLI (`umbriel windows --json`,
+  `umbriel msg window-focus`), with pids, workspaces and, with one enabled
+  output, bounds in capture pixels. With several enabled outputs bounds are
+  left out, because the portal captures one output. It answers ahead of the
+  generic wlr-foreign-toplevel backend, and the backend reads `UMBRIEL_SOCKET`
+  from the session's environment when the launcher did not pass it.
+- Synchronize the embedded Computer Use backend to standalone v0.7.53. The
+  crate and the `server.rs` literal are 0.7.53, the standalone version. The
+  standalone release replaces `libxkbcommon` in the GNOME `type_text` keymap
+  preflight with the pure-Rust `kbvm` crate so its static musl builds can run
+  the check. The embedded copy keeps the `libxkbcommon` preflight: `kbvm`
+  needs Rust 1.95, the pinned nixpkgs builds with Rust 1.93, and the packaged
+  app always has the library. The musl release builds and their CI job have no
+  counterpart here. The HTTP listener integration test kills and reaps its
+  server when an assertion fails, as in the standalone release.
+- Synchronize the embedded Computer Use backend to standalone v0.7.52.
+  `screenshot`, `get_app_state` and the `screenshot_after` capture of every
+  mutating tool take `screenshot_file_path`, an absolute path where the image
+  is saved instead of returned as MCP image content. File output creates a
+  new file and never replaces one. A bad path is refused before any capture or
+  input. Over HTTP (`mcp --listen`) the parameter is refused. The in-app
+  adapter does not pass it, so the app still gets its images inline.
+- Synchronize the embedded Computer Use backend to standalone v0.7.51.
+  `codex-computer-use-linux mcp --listen ADDR:PORT` serves MCP over
+  streamable HTTP at `/mcp`. It needs a bearer token from
+  `CODEX_COMPUTER_USE_MCP_TOKEN_FILE` or `CODEX_COMPUTER_USE_MCP_TOKEN` (the
+  standalone `COMPUTER_USE_LINUX_MCP_TOKEN_FILE` and
+  `COMPUTER_USE_LINUX_MCP_TOKEN` names are aliases). It refuses requests with
+  an `Origin` header or a `Host` outside `--allowed-host`, and refuses to start
+  with `CODEX_COMPUTER_USE_ENABLE_SHELL=1`. Over HTTP, element calls by index
+  or selector, and `get_tree_page`, must pass `snapshot_id`. Without `--listen` the server is
+  unchanged and opens no socket. The app and its host bridge still start the
+  backend over stdio.
 - Synchronize the embedded Computer Use backend to standalone v0.7.48.
   `get_app_state`, `include_tree` observations and `get_tree_page` return a
   `snapshot_id`. `click`, `scroll`, `perform_action`, `set_value` and
@@ -269,6 +423,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The v0.7.52 sync lets GNOME `type_text` insert through AT-SPI
+  EditableText when one keyboard layout group cannot type a character, such
+  as Latin text with `us` and `il` groups. The text goes into the focused
+  editable field of the verified, active target window, and the call reports
+  success only when the field reads it back. The portal route, password
+  fields, and text with a newline, tab or other control character keep the
+  refusal.
+- The v0.7.52 sync makes `get_app_state` report text selections. The AT-SPI
+  proxy called `GetNselections`, which toolkits do not implement; it now calls
+  `GetNSelections`.
+- The v0.7.51 sync moves `rustix` from 1.1.4 to 1.1.6, which fixes
+  RUSTSEC-2026-0486.
+- The v0.7.51 sync makes a pid target read every AT-SPI root its process
+  owns. A Qt Quick app can register an empty GTK root next to its populated
+  Qt root, and `get_app_state(pid=...)` used to read only the first. A pid
+  that owns no root returns an empty scoped tree with a note, not the whole
+  desktop.
+- The `include_tree` observation of `perform_action` and `set_value` reads
+  the acted-on element's app, not the focused app.
+- A window whose pid owns no AT-SPI root, such as a Flatpak app behind
+  `xdg-dbus-proxy`, gets its tree by the window title. The title is used only
+  for a window the compositor lists, and element calls check each node's
+  owner.
 - Synchronize the embedded Computer Use backend to standalone v0.7.49: its
   `rmcp` goes from 3.5.1 to 3.9.0, which clears RUSTSEC-2026-0457, -0461 and
   -0462 for the backend. Tool output schemas now list nullable fields as

@@ -20,6 +20,7 @@ const {
 } = require("../../scripts/lib/linux-features.js");
 const {
   createPatchReport,
+  enabledFeatureFailuresFromReport,
 } = require("../../scripts/lib/patch-report.js");
 const {
   patchExtractedApp,
@@ -348,6 +349,10 @@ function syntheticCurrentLocalAppServerLaunchChunk() {
   return `exports.ids=[824],exports.modules={10824(e,t,r){"use strict";r.d(t,{uB:()=>uB});${syntheticCurrentLocalAppServerLaunchBundle()}}};`;
 }
 
+function syntheticAppServerHostBundle() {
+  return `(()=>{"use strict";${syntheticStartupCommandAppServerLaunchBundle()}globalThis.hostLaunch=bc})();`;
+}
+
 function syntheticCurrentSettingsRefreshBundle() {
   return [
     'var Jn="[remote-connections/settings]",Xn=[],Zn=[];',
@@ -420,10 +425,18 @@ function syntheticCurrentAppServerManagerSignalsBundle() {
 
 function syntheticCurrentConversationHydrationBundle() {
   return [
-    "function qz(e){return e.threadId??null}function Y(e){return e}function mz(){return[]}function Jnn(e){return e}function QB(){return{}}function Ztn(){}",
+    "var A={XO:e=>e===\"durable\"};function qz(e){return e.threadId??null}function Y(e){return e}function mz(){return[]}function Jnn(e){return e}function QB(){return{}}function Ztn(){}",
     "class NotificationBuffer{buffers=new Map;begin(e){this.buffers.has(e)||this.buffers.set(e,[])}buffer(e,t){let r=this.buffers.get(qz(e.notification.params));return r!=null&&(r.push({delivery:e,shouldIgnore:t}),!0)}bufferRequest(e){let r=this.buffers.get(qz(e.params));return r!=null&&(r.push({request:e}),!0)}release(e,t,n,r){let a=this.buffers.get(e);this.buffers.delete(e);for(let e of a??[])e.request?r(e.request):n(e.delivery,e.shouldIgnore)}discard(e){this.buffers.delete(e)}}",
     "class HydrationLifecycle{manager;context;schedule;buffer=new NotificationBuffer;pending=new Map;constructor(e,t,n){this.manager=e,this.context=t,this.schedule=n}bufferNotification(e,t){let{notification:n}=e,r=qz(n.params);if(r==null)return!1;let i=Y(r),a=this.pending.get(i);return null!=a?(a.ignored.add(t),this.buffer.buffer(e,t)):!(!this.manager.isCloudHost||\"turn/started\"!==n.method&&\"turn/completed\"!==n.method||this.context.threadStore.conversations.has(i)||this.context.threadStore.isConversationSuppressed(i))&&(this.beginDiscovery(i,t),this.buffer.buffer(e,t))}bufferRequest(e,t,n){if(e.method===`item/tool/requestSetupCodexContextPicker`||e.method===`item/tool/call`&&Jnn(e.params)?.status!==`pending`||e.method===`mcpServer/elicitation/request`&&QB(e.params,t.isOpenAIFormElicitationsEnabled?.()??!0,n.parseUrl)==null)return!1;let r=qz(e.params);if(r==null)return!1;let i=Y(r),a=this.pending.get(i);return a==null?!this.context.threadStore.conversations.has(i)&&!this.context.threadStore.isConversationSuppressed(i)&&this.beginDiscovery(i,void 0):a.ignored.add(void 0),this.buffer.bufferRequest(e)}discard(e){this.pending.get(e)?.cancelRetry?.(),this.pending.delete(e),this.buffer.discard(e)}clear(){for(let e of this.pending.keys())this.discard(e)}beginDiscovery(e,t){let n={ignored:new Set([t]),cancelRetry:null};this.pending.set(e,n),this.buffer.begin(e),this.hydrate(e,n,!1)}hydrate(e,t,n){let r=()=>this.pending.get(e)===t&&!this.context.threadStore.isConversationSuppressed(e)&&Array.from(t.ignored).some(e=>!e?.());if(this.pending.get(e)===t){if(!r()){this.discard(e);return}this.context.threadStore.hydrateActiveThread(e,r).then(i=>{if(this.pending.get(e)===t){if(!r())this.discard(e);else if(i){this.pending.delete(e);let t=this.manager.getConversationOrThrow(e);this.buffer.release(e,mz(t,this.context.turnMergePolicy),({notification:e,automationCapability:t,receivedAtMs:n},r)=>this.manager.onNotification(e.method,e.params,t,r,n),e=>this.manager.onRequest(e),t=>Ztn(this.manager,{method:`serverRequest/resolved`,params:{threadId:e,requestId:t.id}},t))}else n?this.discard(e):t.cancelRetry=this.schedule(()=>this.hydrate(e,t,!0),1e3)}}).catch(n=>{this.pending.get(e)===t&&this.discard(e),this.manager.logger.debug(\"Failed to discover thread from event\",{safe:{},sensitive:{conversationId:e,error:n}})})}}}",
-  ].join("");
+  ].join("")
+    .replace(
+      ':!(!this.manager.isCloudHost||"turn/started"!==n.method&&"turn/completed"!==n.method||this.context.threadStore.conversations.has(i)||this.context.threadStore.isConversationSuppressed(i))&&',
+      ':("turn/started"===n.method||"turn/completed"===n.method)&&(!!this.manager.isCloudHost||!!(0,A.XO)(this.manager.getHostId()))&&',
+    )
+    .replace(
+      "beginDiscovery(e,t){let n=",
+      "beginDiscovery(e,t){if(this.pending.has(e)||this.context.threadStore.conversations.has(e)||this.context.threadStore.isConversationSuppressed(e))return;let n=",
+    );
 }
 
 // Three modules of the signed chunk: the terminal status reducer with its
@@ -628,7 +641,7 @@ test("remote mobile stage hook preserves official single-instance and browser RP
 
     fs.mkdirSync(buildDir, { recursive: true });
     fs.writeFileSync(
-      path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"),
+      path.join(buildDir, "app-server-host.js"),
       applyLinuxRemoteMobileAppServerRemoteControlPatch(syntheticCurrentLocalAppServerLaunchBundle()),
     );
 
@@ -659,7 +672,7 @@ test("remote mobile stage hook preserves official single-instance and browser RP
   }
 });
 
-test("remote mobile stage hook removes a stale ownership marker when only the legacy WSL patch marker exists", () => {
+test("remote mobile stage hook rejects a patched bootstrap copy without a patched utility host", () => {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "codex-remote-mobile-stage-"));
   try {
     const installDir = path.join(tempRoot, "package", "opt", "codex-desktop");
@@ -669,20 +682,25 @@ test("remote mobile stage hook removes a stale ownership marker when only the le
 
     fs.mkdirSync(buildDir, { recursive: true });
     fs.mkdirSync(path.dirname(marker), { recursive: true });
-    fs.writeFileSync(path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"), "globalThis.codexLinuxRemoteMobileAppServerArgs=true;");
-    fs.writeFileSync(marker, "stale\n");
+    fs.writeFileSync(
+      path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"),
+      applyLinuxRemoteMobileAppServerRemoteControlPatch(syntheticCurrentLocalAppServerLaunchBundle()),
+    );
+    for (const source of [null, syntheticCurrentLocalAppServerLaunchBundle()]) {
+      if (source != null) fs.writeFileSync(path.join(buildDir, "app-server-host.js"), source);
+      fs.writeFileSync(marker, "stale\n");
+      const result = runStageHook({
+        ARCH: "x64",
+        CODEX_UPSTREAM_APP_DIR: path.join(tempRoot, "upstream-app"),
+        INSTALL_DIR: installDir,
+        SCRIPT_DIR: REPO_ROOT,
+        WORK_DIR: workDir,
+      });
 
-    const result = runStageHook({
-      ARCH: "x64",
-      CODEX_UPSTREAM_APP_DIR: path.join(tempRoot, "upstream-app"),
-      INSTALL_DIR: installDir,
-      SCRIPT_DIR: REPO_ROOT,
-      WORK_DIR: workDir,
-    });
-
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.equal(fs.existsSync(marker), false);
-    assert.match(result.stderr, /Desktop app-server remote-control marker not found/);
+      assert.equal(result.status, 0, result.stderr || result.stdout);
+      assert.equal(fs.existsSync(marker), false);
+      assert.match(result.stderr, /Desktop app-server remote-control marker not found/);
+    }
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }
@@ -697,7 +715,7 @@ test("remote mobile stage hook rejects an incomplete local Desktop patch marker"
     const marker = path.join(installDir, ".codex-linux", "desktop-app-server-remote-control-enabled");
 
     fs.mkdirSync(buildDir, { recursive: true });
-    fs.writeFileSync(path.join(buildDir, "src.js"), "globalThis.codexLinuxRemoteMobileLocalAppServerArgs=true;");
+    fs.writeFileSync(path.join(buildDir, "app-server-host.js"), "globalThis.codexLinuxRemoteMobileLocalAppServerArgs=true;");
 
     const result = runStageHook({
       ARCH: "x64",
@@ -727,7 +745,7 @@ test("remote mobile stage hook replaces an ownership marker symlink without foll
     fs.mkdirSync(buildDir, { recursive: true });
     fs.mkdirSync(path.dirname(marker), { recursive: true });
     fs.writeFileSync(
-      path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"),
+      path.join(buildDir, "app-server-host.js"),
       applyLinuxRemoteMobileAppServerRemoteControlPatch(syntheticCurrentLocalAppServerLaunchBundle()),
     );
     fs.writeFileSync(target, "preserved\n");
@@ -999,8 +1017,8 @@ test("remote mobile cold-start hook preserves live pid files from both daemon na
   }
 });
 
-// Writes an extracted app in the official rspack layout: main-process
-// `early-bootstrap-*` chunks and lazily loaded webview chunks under
+// Writes an extracted app in the official rspack layout: main-process and
+// app-server utility-host bundles, plus lazily loaded webview chunks under
 // webview/assets/async, each found by its content rather than its name.
 const RSPACK_REMOTE_MOBILE_ASSETS = {
   loadGate: "async/24191.7b05d5cf83.js",
@@ -1015,7 +1033,7 @@ const RSPACK_REMOTE_MOBILE_ASSETS = {
 };
 const RSPACK_REMOTE_MOBILE_MAIN = {
   deviceKey: "early-bootstrap-45-628adb74a9c47df1.js",
-  appServer: "early-bootstrap-824-1f55dca514436ade.js",
+  appServer: "app-server-host.js",
   featureSync: "early-bootstrap-339-305d03d30317c879.js",
 };
 
@@ -1027,7 +1045,7 @@ function writeRspackRemoteMobileApp(tempApp, overrides = {}) {
   fs.writeFileSync(path.join(tempApp, "package.json"), JSON.stringify({ name: "codex" }));
   const main = {
     deviceKey: syntheticMainBundle() + syntheticAutoConnectServiceBundle() + syntheticRecoverableErrorPredicateBundle(),
-    appServer: syntheticCurrentLocalAppServerLaunchChunk(),
+    appServer: syntheticAppServerHostBundle(),
     featureSync: syntheticAppMainFeatureSyncBundle(),
     ...overrides.main,
   };
@@ -1117,17 +1135,13 @@ test("remote mobile control feature exposes opt-in main-bundle and webview patch
     }
     const byId = (id) => descriptors.find((descriptor) => descriptor.id === `feature:remote-mobile-control:${id}`);
     // Modules duplicated across chunks are patched in every copy.
-    for (const id of ["linux-remote-control-visibility", "linux-remote-control-enable-for-host-params", "linux-remote-control-copy"]) {
+    for (const id of ["linux-remote-control-visibility", "linux-remote-control-enable-for-host-params", "linux-remote-control-copy", "linux-remote-control-load-gate"]) {
       assert.equal(byId(id).assetMatch, undefined, id);
     }
     const hydration = byId("linux-remote-mobile-conversation-hydration");
     const hydrationOwner = syntheticCurrentConversationHydrationBundle();
     assert.equal(hydration.assetMatch(applyLinuxRemoteMobileConversationHydrationPatch(hydrationOwner)), true);
     assert.equal(hydration.assetMatch(hydrationOwner + hydrationOwner), false);
-    const loadGate = byId("linux-remote-control-load-gate");
-    const loadGateOwner = syntheticRemoteConnectionVisibilityBundle();
-    assert.equal(loadGate.assetMatch(applyLinuxRemoteControlLoadGatePatch(loadGateOwner)), true);
-    assert.equal(loadGate.assetMatch(loadGateOwner + loadGateOwner), false);
     const revoke = byId("linux-remote-control-client-revoke-setup-reset");
     const revokeOwner = syntheticCurrentRevokeSetupResetBundle();
     assert.equal(revoke.assetMatch(applyLinuxRemoteControlClientRevokeSetupResetPatch(revokeOwner)), true);
@@ -1256,8 +1270,8 @@ test("Linux remote-mobile hydration rejects missing, duplicate, and partial life
     source.replace("this.context.threadStore.hydrateActiveThread(", "this.context.threadStore.loadThread("),
     source + source,
     source.replace(
-      ":!(!this.manager.isCloudHost",
-      ":!(/*codexLinuxRemoteMobileConversationHydration*/!this.manager.isCloudHost",
+      ':("turn/started"',
+      ':/*codexLinuxRemoteMobileConversationHydration*/("turn/started"',
     ),
   ];
 
@@ -1615,6 +1629,23 @@ test("Linux remote mobile app-server launch preserves current configured-base ar
   ]);
 });
 
+test("utility-host launch preserves upstream arguments outside Linux", () => {
+  const patched = applyLinuxRemoteMobileAppServerRemoteControlPatch(
+    syntheticCurrentLocalAppServerLaunchBundle(),
+  );
+  for (const platform of ["darwin", "win32"]) {
+    const context = {
+      JSON,
+      module: { exports: {} },
+      process: { env: { CODEX_REMOTE_CONTROL_APP_SERVER_MODE: "proxy" }, platform },
+    };
+    vm.runInNewContext(`${patched};module.exports=uB;`, context);
+    assert.deepEqual(Array.from(context.module.exports()), [
+      "-c", "features.code_mode_host=true", "app-server", "--analytics-default-enabled",
+    ]);
+  }
+});
+
 test("Linux startup config check never runs app-server with --remote-control", () => {
   const patched = applyLinuxRemoteMobileAppServerRemoteControlPatch(
     syntheticStartupCommandAppServerLaunchBundle(),
@@ -1677,17 +1708,18 @@ test("Linux remote mobile app-server launch does not treat the legacy WSL path a
   assert.equal(applyLinuxRemoteMobileAppServerRemoteControlPatch(source), source);
 });
 
-test("Linux remote mobile extracted-app patch modifies only the local Desktop transport", () => {
+test("Linux remote mobile extracted-app patch modifies the utility host, not the bootstrap copy", () => {
   const tempApp = fs.mkdtempSync(path.join(os.tmpdir(), "codex-remote-mobile-local-transport-"));
   try {
     const buildDir = path.join(tempApp, ".vite", "build");
     const wslFile = path.join(buildDir, "early-bootstrap-339-20e50e14cac1f3bf.js");
-    const localFile = path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js");
+    const bootstrapFile = path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js");
+    const localFile = path.join(buildDir, "app-server-host.js");
     const unrelatedFile = path.join(buildDir, "worker.js");
     fs.mkdirSync(buildDir, { recursive: true });
     fs.writeFileSync(wslFile, syntheticLegacyWslAppServerLaunchBundle());
-    fs.writeFileSync(localFile, syntheticCurrentLocalAppServerLaunchChunk());
-    // Only main-process chunks are launch candidates.
+    fs.writeFileSync(bootstrapFile, syntheticCurrentLocalAppServerLaunchChunk());
+    fs.writeFileSync(localFile, syntheticAppServerHostBundle());
     fs.writeFileSync(unrelatedFile, syntheticCurrentLocalAppServerLaunchBundle());
 
     const descriptor = remoteMobilePatchDescriptors.find(
@@ -1697,23 +1729,18 @@ test("Linux remote mobile extracted-app patch modifies only the local Desktop tr
 
     assert.deepEqual(result, { matched: 1, changed: 1 });
     assert.equal(fs.readFileSync(wslFile, "utf8"), syntheticLegacyWslAppServerLaunchBundle());
+    assert.equal(fs.readFileSync(bootstrapFile, "utf8"), syntheticCurrentLocalAppServerLaunchChunk());
     assert.equal(fs.readFileSync(unrelatedFile, "utf8"), syntheticCurrentLocalAppServerLaunchBundle());
     const patchedChunk = fs.readFileSync(localFile, "utf8");
-    assert.match(patchedChunk, /^function codexLinuxRemoteMobileLocalAppServerArgs\(e,t\)\{.*\}exports\.ids=\[824\]/u);
+    assert.match(patchedChunk, /^function codexLinuxRemoteMobileLocalAppServerArgs\(e,t\)\{/u);
     assert.deepEqual(descriptor.apply(tempApp), { matched: 1, changed: 0 });
 
-    // The helper declared at the top of the chunk resolves from module factories.
-    const chunk = { exports: {} };
-    vm.runInNewContext(patchedChunk, {
+    const context = {
       JSON,
-      exports: chunk.exports,
       process: { env: {}, platform: "linux" },
-    });
-    const moduleExports = {};
-    chunk.exports.modules[10824]({}, moduleExports, { d: (target, getters) => {
-      for (const [name, getter] of Object.entries(getters)) Object.defineProperty(target, name, { get: getter });
-    } });
-    assert.deepEqual(Array.from(moduleExports.uB()), [
+    };
+    vm.runInNewContext(patchedChunk, context);
+    assert.deepEqual(Array.from(context.hostLaunch({}).args), [
       "-c",
       "features.code_mode_host=true",
       "app-server",
@@ -1725,24 +1752,38 @@ test("Linux remote mobile extracted-app patch modifies only the local Desktop tr
   }
 });
 
-test("Linux remote mobile extracted-app patch rejects WSL-only and partial local matches", () => {
+test("Linux remote mobile extracted-app patch rejects missing, drifted and ambiguous utility hosts", () => {
   const tempApp = fs.mkdtempSync(path.join(os.tmpdir(), "codex-remote-mobile-partial-transport-"));
   try {
     const buildDir = path.join(tempApp, ".vite", "build");
     fs.mkdirSync(buildDir, { recursive: true });
     fs.writeFileSync(path.join(buildDir, "early-bootstrap-339-20e50e14cac1f3bf.js"), syntheticLegacyWslAppServerLaunchBundle());
-    fs.writeFileSync(path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"), "globalThis.codexLinuxRemoteMobileLocalAppServerArgs=true;");
-
+    fs.writeFileSync(path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"), syntheticCurrentLocalAppServerLaunchChunk());
+    const hostFile = path.join(buildDir, "app-server-host.js");
     const descriptor = remoteMobilePatchDescriptors.find(
       ({ id }) => id === "linux-remote-mobile-app-server-remote-control",
     );
-    const result = descriptor.apply(tempApp);
-
-    assert.deepEqual(result, {
-      matched: 0,
-      changed: 0,
-      reason: "no local Desktop app-server base args found",
-    });
+    for (const source of [
+      null,
+      "globalThis.codexLinuxRemoteMobileLocalAppServerArgs=true;",
+      syntheticCurrentLocalAppServerLaunchBundle().replace('"--analytics-default-enabled"', '"--changed"'),
+      syntheticCurrentLocalAppServerLaunchBundle() + syntheticCurrentLocalAppServerLaunchBundle(),
+    ]) {
+      if (source != null) fs.writeFileSync(hostFile, source);
+      const { value: result } = captureWarns(() => descriptor.apply(tempApp));
+      assert.deepEqual(result, {
+        matched: 0,
+        changed: 0,
+        reason: source == null
+          ? "missing app-server utility-host bundle"
+          : "incomplete app-server utility-host remote-control patch",
+      });
+      if (source != null) assert.equal(fs.readFileSync(hostFile, "utf8"), source);
+      assert.equal(
+        fs.readFileSync(path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"), "utf8"),
+        syntheticCurrentLocalAppServerLaunchChunk(),
+      );
+    }
   } finally {
     fs.rmSync(tempApp, { recursive: true, force: true });
   }
@@ -3607,6 +3648,7 @@ test("remote mobile control feature participates in ASAR patching and reports", 
         const secondReport = createPatchReport();
         patchExtractedApp(tempApp, { ...patchOptions, report: secondReport });
         for (const id of [
+          "linux-remote-mobile-app-server-remote-control",
           "linux-remote-terminal-status-recovery",
           "linux-remote-control-enablement-bridge",
           "linux-remote-control-visibility",
@@ -3618,6 +3660,20 @@ test("remote mobile control feature participates in ASAR patching and reports", 
             id,
           );
         }
+
+        // A patched bootstrap copy must not hide drift in the live utility host.
+        fs.writeFileSync(
+          path.join(buildDir, "early-bootstrap-824-3c24dda6dba622ec.js"),
+          applyLinuxRemoteMobileAppServerRemoteControlPatch(syntheticCurrentLocalAppServerLaunchBundle()),
+        );
+        const driftedHost = 'console.log("drifted utility host");';
+        fs.writeFileSync(path.join(buildDir, RSPACK_REMOTE_MOBILE_MAIN.appServer), driftedHost);
+        const driftReport = createPatchReport();
+        captureWarns(() => patchExtractedApp(tempApp, { ...patchOptions, report: driftReport }));
+        assert.ok(enabledFeatureFailuresFromReport(driftReport).some((patch) =>
+          patch.name === "feature:remote-mobile-control:linux-remote-mobile-app-server-remote-control",
+        ));
+        assert.equal(readMain("appServer"), driftedHost);
       } finally {
         fs.rmSync(tempApp, { recursive: true, force: true });
       }
@@ -3745,21 +3801,22 @@ test(
 );
 
 test(
-  "signed main-process chunk launches the local Desktop app-server with remote control",
+  "signed utility-host bundle launches the local Desktop app-server with remote control",
   { skip: SIGNED_APP == null },
   () => {
-    const { patched } = applyToSignedChunks((source) => {
-      const result = applyLinuxRemoteMobileAppServerRemoteControlPatch(source);
-      // The extracted-app descriptor filters chunks itself; mirror its warning.
-      if (result === source && !hasLinuxRemoteMobileLocalAppServerRemoteControlPatch(source)) {
-        console.warn("WARN: no local Desktop app-server base args");
-      }
-      return result;
-    });
+    const hostFile = path.join(SIGNED_APP, ".vite", "build", "app-server-host.js");
+    const source = fs.readFileSync(hostFile, "utf8");
+    const { value: patched, warnings } = captureWarns(() =>
+      applyLinuxRemoteMobileAppServerRemoteControlPatch(source),
+    );
+    assert.notEqual(patched, source);
+    assert.deepEqual(warnings, []);
+    assert.equal(applyLinuxRemoteMobileAppServerRemoteControlPatch(patched), patched);
+    new vm.Script(patched, { filename: hostFile });
     assert.equal(hasLinuxRemoteMobileLocalAppServerRemoteControlPatch(patched), true);
     assert.equal(patched.match(/codexLinuxStartupCommandAppServerArgs\([\w$]+\.args,[\w$]+\.startupCommand\)/gu).length, 2);
     assert.ok(patched.startsWith("function codexLinuxRemoteMobileLocalAppServerArgs(e,t){"));
-    assert.match(patched.slice(0, 2000), /\}function codexLinuxStartupCommandAppServerArgs\(e,t\)\{.*?\}exports\.ids=\[/u);
+    assert.match(patched.slice(0, 2000), /\}function codexLinuxStartupCommandAppServerArgs\(e,t\)\{/u);
   },
 );
 

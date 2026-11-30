@@ -92,6 +92,18 @@ If the dependencies are already installed, use:
 make install-native
 ```
 
+Repeated builds reuse verified package bodies in
+`${XDG_CACHE_HOME:-$HOME/.cache}/codex-desktop/upstream-packages/`.
+Every build still downloads and verifies the current signed stable metadata and
+checks the cached package against it; a new release downloads a new package.
+Downloads show progress, speed, and cache hits on stderr. Interactive terminals
+refresh one line; redirected logs get a progress line every ten seconds, plus
+start and finish messages. Downloads fail after five minutes of socket
+inactivity. Only fully downloaded, verified packages enter the cache.
+After a successful cache write, older cached packages are removed. If the cache
+cannot be updated, the installer continues with the verified package. Set
+`CODEX_UPSTREAM_CACHE_DIR` to use a different dedicated cache directory.
+
 For the graphical guided installer, run the standalone repository entrypoint:
 
 ```bash
@@ -261,7 +273,7 @@ state.
 | Transactional update manager | Native packages | Included unless built with `PACKAGE_WITH_UPDATER=0` |
 | Official Browser and Chrome integrations | Upstream | Reused from the official Linux package; no legacy port layer |
 | Reliable shell environment startup | Always | Owned by the verified upstream runtime; no core shell-startup patch is applied |
-| Reliable approved quit completion | Always | A required core patch consumes upstream quit approval in the unique `before-quit` owner so teardown reaches `will-quit` |
+| Reliable approved quit completion | Upstream | The verified runtime consumes quit approval in its unique `before-quit` owner so teardown reaches `will-quit` |
 | Optional Linux feature framework | Disabled | Configure with `make setup-native` |
 | Distinct desktop identity | Always | **ChatGPT Community**, blue `C` icon, `codex-desktop` package identity |
 
@@ -276,6 +288,7 @@ requirements, known limitations, configuration, and tests.
 | `agent-workspace` | Agent-workspace settings and bridge for hidden desktop environments | [Docs](linux-features/agent-workspace/README.md) |
 | `api-key-model-visibility` | Show models reported by API-key authenticated compatible providers | [Docs](linux-features/api-key-model-visibility/README.md) |
 | `api-key-service-tier` | Fast/service-tier UI for API-key authenticated compatible providers | [Docs](linux-features/api-key-service-tier/README.md) |
+| `app-server-main-process` | Allow authorized sudo in Full access by launching the local app-server from the main process | [Docs](linux-features/app-server-main-process/README.md) |
 | `appshots` | Capture and crop the focused Linux window from the composer | [Docs](linux-features/appshots/README.md) |
 | `authored-message-visibility` | Keep assistant and user messages visible after tool activity collapses | [Docs](linux-features/authored-message-visibility/README.md) |
 | `authenticated-proxy` | Username/password support for HTTP proxies | [Docs](linux-features/authenticated-proxy/README.md) |

@@ -84,6 +84,14 @@ make bootstrap-native
 make install-native
 ```
 
+重复构建会复用 `${XDG_CACHE_HOME:-$HOME/.cache}/codex-desktop/upstream-packages/`
+中的已验证包体。每次构建仍重新下载并验证当前 stable 签名索引，再按索引校验
+缓存包；上游发布新版本时才下载新包。下载进度、速度及缓存命中信息输出到 stderr，
+交互终端原地刷新一行；重定向日志每 10 秒更新一次，另有开始和完成提示。
+连接连续 5 分钟无活动会报错。只有下载完整且校验通过的包才进入缓存。
+缓存写入成功后会清理旧包；缓存更新失败时，安装仍使用已验证的包继续。
+可设置 `CODEX_UPSTREAM_CACHE_DIR` 指定其他专用缓存目录。
+
 若要使用图形化引导安装器，请运行仓库中的独立入口：
 
 ```bash
@@ -235,7 +243,7 @@ Nix 用户应从 profile、Home Manager 配置或 NixOS module 中删除该包�
 | 事务式更新管理器 | 原生包 | 除非设置 `PACKAGE_WITH_UPDATER=0` |
 | 官方 Browser 和 Chrome 集成 | 上游提供 | 直接复用官方 Linux 实现，不保留旧移植层 |
 | 可靠的 shell 环境启动 | 始终启用 | 由已验证的上游 runtime 负责；不应用核心 shell 启动补丁 |
-| 可靠地完成已批准的退出 | 始终启用 | 必需的核心补丁在唯一的 `before-quit` owner 中消费上游退出批准，使清理流程能够到达 `will-quit` |
+| 可靠地完成已批准的退出 | 上游提供 | 已验证的 runtime 在唯一的 `before-quit` owner 中消费退出批准，使清理流程能够到达 `will-quit` |
 | Linux 可选扩展框架 | 默认关闭 | 使用 `make setup-native` 配置 |
 | 独立桌面标识 | 始终启用 | **ChatGPT Community**、蓝色 `C` 图标、`codex-desktop` package identity |
 
@@ -249,6 +257,7 @@ Nix 用户应从 profile、Home Manager 配置或 NixOS module 中删除该包�
 | `agent-workspace` | 隐藏桌面环境中的 agent-workspace 设置和 bridge | [文档](linux-features/agent-workspace/README.md) |
 | `api-key-model-visibility` | 显示 API-key compatible provider 返回的模型 | [文档](linux-features/api-key-model-visibility/README.md) |
 | `api-key-service-tier` | API-key compatible provider 的 Fast/service-tier UI | [文档](linux-features/api-key-service-tier/README.md) |
+| `app-server-main-process` | 从主进程启动本地 app-server，使 Full access 可使用已授权的 sudo | [文档](linux-features/app-server-main-process/README.md) |
 | `appshots` | 从 composer 捕获并裁剪当前 Linux 窗口 | [文档](linux-features/appshots/README.md) |
 | `authored-message-visibility` | 工具活动折叠后，仍显示助手和用户消息 | [文档](linux-features/authored-message-visibility/README.md) |
 | `authenticated-proxy` | 带用户名和密码的 HTTP proxy | [文档](linux-features/authenticated-proxy/README.md) |

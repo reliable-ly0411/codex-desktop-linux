@@ -10,9 +10,9 @@ const { escapeRegExp, findMatchingBrace } = require("../../scripts/patches/lib/m
 const identifier = String.raw`[A-Za-z_$][\w$]*`;
 const call = String.raw`(?:\(0,${identifier}\.${identifier}\)|${identifier})`;
 const classifierHead = new RegExp(
-  String.raw`function(?: ${identifier})?\((?<unit>${identifier}),(?<following>${identifier}),\{` +
+  String.raw`function(?: ${identifier})?\(\{unit:(?<unit>${identifier}),hasFollowingFinalAnswer:(?<following>${identifier}),` +
     String.raw`keepMcpAppEntriesPersistent:(?<keep>${identifier}),mcpServerStatuses:(?<statuses>${identifier}),` +
-    String.raw`plainAsyncMessageIds:(?<plain>${identifier})\}\)\{` +
+    String.raw`renderMcpApps:(?<render>${identifier})\}\)\{` +
     String.raw`if\("standalone"!==\k<unit>\.kind\)return!1;let (?<item>${identifier})=\k<unit>\.item\.item;return`,
   "g",
 );
@@ -23,18 +23,17 @@ function classifierShape(source, match) {
   const end = findMatchingBrace(source, open);
   if (end < 0) return null;
   const body = source.slice(match.index, end + 1);
-  const { item, following, keep, plain, statuses } = match.groups;
+  const { item, following, keep, render, statuses } = match.groups;
   const i = escapeRegExp(item);
   // Upstream-owned exceptions that must survive unchanged in both states.
   const tools = [
     `"user-input-response"===${item}.type?!${item}.completed:`,
     `"dynamic-tool-call"===${item}.type&&`,
-    `${keep}&&"mcp-tool-call"===${item}.type&&`,
+    `${keep}&&${render}&&"mcp-tool-call"===${item}.type&&`,
     `mcpServerStatuses:${statuses}}))`,
   ];
   const assistant = new RegExp(
-    String.raw`"assistant-message"===${i}\.type\?(?<patched>!0\|\|)?${call}\(${i}\)\|\|"async"===${i}\.delivery&&` +
-      String.raw`null!=${i}\.searchItemId&&${escapeRegExp(plain)}\?\.has\(${i}\.searchItemId\)===!0:!!\(`,
+    String.raw`"assistant-message"===${i}\.type\?(?<patched>!0\|\|)?${call}\(${i}\):!!\(`,
     "g",
   );
   if (!tools.every((part) => body.split(part).length === 2) ||
@@ -43,6 +42,7 @@ function classifierShape(source, match) {
   }
   const assistants = [...body.matchAll(assistant)];
   const user = `||"user-message"===${item}.type&&("pending"===${item}.steeringStatus||!0===${item}.followsInterruptedFinalAnswer||` +
+    `"accepted"===${item}.steeringStatus&&null==${item}.questionReplies&&null==${item}.codexDelegation&&!${item}.isToolOutput&&!${item}.isHistoricalSteering||` +
     `!0===${item}.wasInHistoryPreview||"not-sent"===${item}.deliveryStatus||!0===${item}.hookFeedback||!${following})}`;
   const currentUser = user.slice(0, -1) + ")}";
   const userPatched = `||"user-message"===${item}.type${currentUser}`;
@@ -53,15 +53,26 @@ function classifierShape(source, match) {
 }
 
 function applyAuthoredMessageVisibilityPatch(source) {
+  const current = new RegExp(
+    String.raw`(?<prefix>"standalone"===(${identifier})\.kind&&\(\(0,${identifier}\.${identifier}\)\(\2\.item\.item,[^)]+\)\|\|\((?<item>${identifier})=\2\.item\.item,(?<before>${identifier})=[^,;]+,"assistant-message"===\k<item>\.type\?)(?<assistant>\(0,${identifier}\.${identifier}\)\(\k<item>\))(?<middle>:"user-message"===\k<item>\.type&&\()(?<user>"pending"===\k<item>\.steeringStatus[\s\S]{0,500}?!\k<before>)(?<suffix>\)\)\)\?${identifier}\.push\(\2\):${identifier}\.push\(\2\))`,
+    "g",
+  );
+  const currentMatches = [...source.matchAll(current)];
+  if (currentMatches.length === 1) {
+    const match = currentMatches[0];
+    if (match.groups.assistant.startsWith("!0||") && match.groups.user.startsWith("!0||")) return source;
+    const replacement = `${match.groups.prefix}!0||${match.groups.assistant}${match.groups.middle}!0||${match.groups.user}${match.groups.suffix}`;
+    return source.slice(0, match.index) + replacement + source.slice(match.index + match[0].length);
+  }
   const shapes = [...source.matchAll(classifierHead)].map((match) => classifierShape(source, match));
-  const current = shapes.filter((shape) => shape?.original);
+  const original = shapes.filter((shape) => shape?.original);
   const patched = shapes.filter((shape) => shape != null && !shape.original);
   if (shapes.length === 1 && patched.length === 1) return source;
-  if (shapes.length !== 1 || current.length !== 1) {
-    console.warn(`WARN: authored-message-visibility: expected one complete activity classifier, found ${current.length} original and ${patched.length} patched of ${shapes.length}. ${recovery}`);
+  if (shapes.length !== 1 || original.length !== 1) {
+    console.warn(`WARN: authored-message-visibility: expected one complete activity classifier, found ${original.length} original and ${patched.length} patched of ${shapes.length}. ${recovery}`);
     return source;
   }
-  const [{ start, body, assistant, user, userPatched }] = current;
+  const [{ start, body, assistant, user, userPatched }] = original;
   const replacement = body
     .slice(0, assistant.index + assistant[0].indexOf("?") + 1) + "!0||" +
     body.slice(assistant.index + assistant[0].indexOf("?") + 1);

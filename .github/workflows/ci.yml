@@ -58,10 +58,11 @@ jobs:
       - run: cargo clippy -p codex-update-manager -- -D warnings
       - run: cargo test -p codex-record-replay-linux
       - run: cargo clippy -p codex-record-replay-linux --all-targets -- -D warnings
-      - name: Install private D-Bus test session
+      - name: Install private D-Bus and X11 test fixture dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus
+          sudo apt-get install -y --no-install-recommends dbus python3-gi \
+            gir1.2-gtk-3.0 at-spi2-core xvfb tmux screen openbox xterm xinput x11-utils wmctrl xdotool
       - name: Test embedded Computer Use in isolation
         env:
           CARGO_BUILD_JOBS: '2'
