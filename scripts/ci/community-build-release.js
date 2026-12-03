@@ -38,7 +38,7 @@ ChatGPT Community 社区构建，基于 OpenAI 官方 Linux 包 **${plan.metadat
 
 ### 更新内容
 
-- 仅官方签名稳定安装包更新触发发布；每个版本、架构和payload SHA只发布一次，普通wrapper源码变化不单独触发。
+- 只有签名稳定安装包确有更新才生成候选，验证后手动发布；每个版本、架构和 payload SHA 只发布一次。
 - 包含自动更新器及缓存清理：保护当前版本、待安装版本和一份回退备份。
 - 默认关闭可选 Linux 功能；构建来源与配置哈希见 \`build-info.json\`。
 

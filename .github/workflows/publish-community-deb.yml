@@ -1,0 +1,65 @@
+name: Publish verified Community deb
+'on':
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build Community deb candidate run ID
+        required: true
+        type: string
+      architecture:
+        description: Artifact architecture
+        type: choice
+        options: [amd64, arm64]
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: community-deb-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'reliable-ly0411/codex-desktop-linux' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+      - name: Verify and publish the exact manual build artifact without rebuilding
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN_ID: ${{ inputs.run_id }}
+          BUILD_ARCH: ${{ inputs.architecture }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN_ID" =~ ^[0-9]+$ && "$BUILD_ARCH" =~ ^(amd64|arm64)$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/$CANDIDATE_RUN_ID"
+          expected_repo_id=$(gh api "$repo" --jq .id)
+          details=$(gh api "$run")
+          export RUN_SOURCE_SHA=$(jq -r --argjson id "$expected_repo_id" '
+            select(.conclusion == "success" and .event == "workflow_dispatch"
+                and .path == ".github/workflows/build-community-deb.yml"
+                and .head_branch == "main" and .head_repository.id == $id) | .head_sha
+          ' <<<"$details")
+          [[ "$RUN_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$RUN_SOURCE_SHA" HEAD
+          artifacts=$(gh api "$run/artifacts?per_page=100")
+          export CANDIDATE_ARTIFACT=$(jq -er --arg arch "$BUILD_ARCH" '
+            [.artifacts[] | select(.expired == false and (.name | test("^community-deb-" + $arch + "-[a-f0-9]{64}$")))]
+            | select(length == 1) | .[0].name
+          ' <<<"$artifacts")
+          [[ "$CANDIDATE_ARTIFACT" =~ ^community-deb-(amd64|arm64)-[a-f0-9]{64}$ ]]
+          export BUILD_STATE_DIR="$RUNNER_TEMP/community-publish"
+          export COMMUNITY_ARTIFACT_DIR="$BUILD_STATE_DIR/files"
+          mkdir -p "$COMMUNITY_ARTIFACT_DIR"
+          gh run download "$CANDIDATE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$CANDIDATE_ARTIFACT" --dir "$COMMUNITY_ARTIFACT_DIR"
+          node scripts/ci/community-build.js publish-from-artifact
