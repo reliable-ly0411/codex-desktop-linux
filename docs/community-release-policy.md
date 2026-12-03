@@ -1,14 +1,15 @@
 # Community release policy
 
-Manual dispatch defaults to `run_mode: sync-only`: it synchronizes source and
-runs offline orchestration/signature-fixture checks, and the entire package build
-job is skipped. It does not resolve official package metadata, build packages,
-upload artifacts or publish Releases. Explicit `release-candidate` dispatch is
-separate; the six-hour schedule retains the guarded package-update policy.
+**Sync upstream source only** runs every six hours or on manual dispatch. It
+preserves the fork's workflows, runs offline checks, and never resolves signed
+package metadata or builds or publishes packages.
 
-The six-hour schedule synchronizes source from `ilysenko/codex-desktop-linux`
-and runs ordinary offline orchestration checks. Only an update to OpenAI's
-**official signed stable installation package** triggers a package Release.
+Use **Build Community deb candidate** manually on `main` to verify the signed
+stable package and build an eligible update. It creates an artifact, not a
+Release. To publish approved bytes, separately run **Publish verified Community
+deb** with the completed build's run ID and architecture. That entry verifies the
+original artifact and does not rebuild.
+
 An ilysenko GitHub Release, wrapper source commit or feature configuration change
 alone does not. The package release identity consists of repository, package,
 version, architecture and payload SHA-256. Signed InRelease and Packages hashes

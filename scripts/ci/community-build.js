@@ -34,6 +34,18 @@ const api = (endpoint, paginate = false) => JSON.parse(execFileSync("gh",
 const writeJson = (file, data) => fs.writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
 const summary = (text) => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
+function requireCandidateProvenance(info, env) {
+  if (!/^\d+$/.test(env.CANDIDATE_RUN_ID || "") || !/^[a-f0-9]{40}$/.test(env.RUN_SOURCE_SHA || "")
+      || !["amd64", "arm64"].includes(env.BUILD_ARCH)
+      || info.source !== env.RUN_SOURCE_SHA || info.workflowRun !== env.CANDIDATE_RUN_ID
+      || info.metadata?.architecture !== env.BUILD_ARCH || !/^[a-f0-9]{64}$/.test(info.key || "")
+      || info.artifactName !== `community-deb-${env.BUILD_ARCH}-${info.key}`
+      || info.artifactName !== env.CANDIDATE_ARTIFACT) {
+    throw Error("Artifact does not match the selected candidate run, source, and architecture");
+  }
+  return info;
+}
+
 async function main() {
   const command = process.argv[2];
   const dir = path.resolve(process.env.BUILD_STATE_DIR);
@@ -82,6 +94,13 @@ async function main() {
     if (previous) summary(`\n[Existing download / 已有下载](${previous.html_url})`);
     return;
   }
+  if (command === "publish-from-artifact") {
+    const info = JSON.parse(fs.readFileSync(path.join(process.env.COMMUNITY_ARTIFACT_DIR, "build-info.json"), "utf8"));
+    const plan = requireCandidateProvenance(info, process.env);
+    const url = publish(plan, { ...process.env, GITHUB_RUN_ID: process.env.CANDIDATE_RUN_ID });
+    summary(`\n[Release / 发布版本](${url})`);
+    return;
+  }
   const plan = JSON.parse(fs.readFileSync(planFile, "utf8"));
   if (command === "publish") {
     const url = publish(plan);
@@ -117,4 +136,4 @@ async function main() {
   throw new Error(`Unknown command: ${command}`);
 }
 if (require.main === module) main().catch((e) => { console.error(e); process.exitCode = 1; });
-module.exports = { identity, requireSamePackage };
+module.exports = { identity, requireSamePackage, requireCandidateProvenance };
